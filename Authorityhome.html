@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f2f5;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 0;
+        }
+        .leaflet-container {
+            font-family: 'Inter', sans-serif;
+        }
+        .info-card {
+            background-color: white;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .alert-item, .fir-item {
+            border-radius: 0.5rem;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+        }
+        .sidebar {
+            width: 100%;
+            transition: transform 0.3s ease-in-out;
+            transform: translateX(-100%);
+            position: fixed;
+            z-index: 100;
+            top: 0;
+            bottom: 0;
+            left: 0;
+        }
+        .sidebar.active {
+            transform: translateX(0);
+        }
+        .sidebar-right {
+            transform: translateX(100%);
+            right: 0;
+            left: auto;
+        }
+        .sidebar-right.active {
+            transform: translateX(0);
+        }
+        .toggle-button {
+            z-index: 1000;
+        }
+        .hidden-mobile {
+            display: none;
+        }
+        @media (min-width: 768px) {
+            .sidebar {
+                transform: translateX(0);
+                width: 320px;
+                position: relative;
+            }
+            .sidebar-right {
+                transform: translateX(0);
+                width: 320px;
+                position: relative;
+            }
+            .hidden-mobile {
+                display: flex;
+            }
+        }
+        /* Custom Message Box Styles */
+        .message-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 2000;
+            text-align: center;
+        }
+        .message-box button {
+            margin-top: 10px;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            background-color: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="flex min-h-screen relative">
+
+    <!-- Left Sidebar - Main Dashboard -->
+    <div id="sidebar-left" class="sidebar bg-white shadow-lg p-6 overflow-y-auto flex-col">
+        <div class="flex justify-between items-center mb-6 md:hidden">
+            <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
+            <button onclick="toggleSidebar('left')" class="text-gray-500 hover:text-gray-900">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <h1 class="hidden md:block text-2xl font-bold text-gray-900 mb-6">Authority Dashboard</h1>
+
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <div class="info-card bg-blue-600 text-white p-4 rounded-lg shadow-md">
+                <div class="text-2xl font-bold" id="total-tourists">0</div>
+                <div class="text-sm">Total Tourists</div>
+            </div>
+            <div class="info-card bg-red-600 text-white p-4 rounded-lg shadow-md">
+                <div class="text-2xl font-bold" id="active-alerts">0</div>
+                <div class="text-sm">Active Alerts</div>
+            </div>
+        </div>
+
+        <!-- Anomaly Alerts -->
+        <div class="mb-6">
+            <h2 class="text-xl font-semibold mb-3">Anomaly Alerts</h2>
+            <div id="anomaly-alerts" class="space-y-2">
+                <!-- Anomaly alerts will be injected here by JS -->
+            </div>
+        </div>
+
+        <!-- Panic Button Alerts -->
+        <div class="mb-6">
+            <h2 class="text-xl font-semibold mb-3">Panic Button Alerts</h2>
+            <div id="panic-alerts" class="space-y-2">
+                <!-- Panic alerts will be injected here by JS -->
+            </div>
+        </div>
+        
+        <!-- Tourist ID Search -->
+        <div class="mb-6">
+            <h2 class="text-xl font-semibold mb-3">Tourist ID Records</h2>
+            <div class="flex flex-col space-y-2">
+                <input type="text" id="tourist-id-input" placeholder="Enter Tourist ID (e.g., T101)" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500">
+                <button id="search-button" class="w-full bg-blue-600 text-white font-semibold py-2 rounded-lg hover:bg-blue-700">Search</button>
+                <button id="show-all-button" class="w-full bg-gray-500 text-white font-semibold py-2 rounded-lg hover:bg-gray-600 mt-2">Show All Tourists</button>
+            </div>
+            <div id="tourist-info" class="info-card mt-4 p-4 hidden">
+                <h3 class="font-bold text-lg mb-2">Tourist Details</h3>
+                <p><strong>Name:</strong> <span id="tourist-name"></span></p>
+                <p><strong>KYC:</strong> <span id="tourist-kyc"></span></p>
+                <p><strong>Itinerary:</strong> <span id="tourist-itinerary"></span></p>
+                <p><strong>Emergency Contacts:</strong> <span id="tourist-contacts"></span></p>
+                <p><strong>Alert History:</strong> <span id="tourist-alerts"></span></p>
+                <button id="efir-button" class="w-full bg-red-600 text-white font-semibold py-2 rounded-lg mt-4 hover:bg-red-700">Generate E-FIR</button>
+            </div>
+        </div>
+
+        <!-- E-FIR Records -->
+        <div class="mb-6">
+            <h2 class="text-xl font-semibold mb-3">E-FIR Records</h2>
+            <div id="fir-records" class="space-y-2">
+                <!-- FIR records will be injected here by JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Container -->
+    <div id="map-container" class="flex-1 min-h-screen">
+        <button onclick="toggleSidebar('left')" class="absolute top-4 left-4 z-10 p-2 bg-white rounded-full shadow-lg md:hidden toggle-button">
+            <i class="fas fa-bars text-gray-700"></i>
+        </button>
+        <div id="map"></div>
+    </div>
+
+    <!-- Custom Message Box -->
+    <div id="message-box" class="message-box hidden">
+        <p id="message-text">Message content here.</p>
+        <button onclick="hideMessage()">OK</button>
+    </div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
+    <script>
+        window.onload = function() {
+            // --- Simulated Data and State Management ---
+            // Function to generate a large number of simulated tourists
+            function generateTourists(count) {
+                const touristList = [];
+                const names = ['Ravi Kumar', 'Maria Lopez', 'John Smith', 'Aisha Khan', 'Chen Wei', 'Sofia Rossi', 'David Miller', 'Priya Sharma', 'Hiroshi Tanaka', 'Fatima Al-Fassi'];
+                const kyc = ['Aadhaar', 'Passport', 'Driving License'];
+                const locations = ['Manali, Himachal Pradesh', 'Lachung, Sikkim', 'Ziro Valley, Arunachal Pradesh', 'Leh, Ladakh', 'Rishikesh, Uttarakhand', 'Nainital, Uttarakhand', 'Darjeeling, West Bengal', 'Puri, Odisha', 'Goa', 'Coorg, Karnataka'];
+
+                for (let i = 1; i <= count; i++) {
+                    const randomName = names[Math.floor(Math.random() * names.length)];
+                    const randomKyc = kyc[Math.floor(Math.random() * kyc.length)];
+                    const randomLocation = locations[Math.floor(Math.random() * locations.length)];
+                    
+                    // Generate random coordinates within a wide range for India
+                    const lat = 10 + Math.random() * 25; // Latitudes roughly from 10 to 35
+                    const lng = 70 + Math.random() * 20;  // Longitudes roughly from 70 to 90
+
+                    touristList.push({
+                        id: `T${100 + i}`,
+                        name: randomName,
+                        kyc: `${randomKyc}: ****${Math.floor(Math.random() * 9000) + 1000}`,
+                        itinerary: randomLocation,
+                        contacts: `9${Math.floor(Math.random() * 9000000000) + 1000000000}`,
+                        lat: lat,
+                        lng: lng,
+                        status: 'safe',
+                    });
+                }
+                return touristList;
+            }
+
+            const tourists = generateTourists(50);
+
+            const highRiskZones = [
+                { name: 'Restricted Area A', lat: 32.24, lng: 77.19, radius: 1000, color: 'red' },
+                { name: 'Restricted Area B', lat: 27.68, lng: 88.75, radius: 500, color: 'red' },
+                { name: 'High Traffic Zone', lat: 28.61, lng: 77.2, radius: 1500, color: 'orange' },
+                { name: 'Tourist Hotspot - North', lat: 31.1, lng: 77.1, radius: 2500, color: 'blue' },
+                { name: 'Tourist Hotspot - South', lat: 15.3, lng: 74.0, radius: 2000, color: 'blue' }
+            ];
+
+            let anomalyAlerts = [];
+            let panicAlerts = [];
+            let eFirs = [];
+            
+            // --- Map Initialization ---
+            let map = null;
+            let markers = {};
+            let geoFences = {};
+            let heatLayer = null;
+            
+            function initMap() {
+                const mapElement = document.getElementById('map');
+                if (mapElement) {
+                    // Disable default zoom control and set view
+                    map = L.map('map', { zoomControl: false }).setView([28.6, 77.2], 5);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    }).addTo(map);
+
+                    // Add a new zoom control to the bottom right
+                    L.control.zoom({
+                        position: 'bottomright'
+                    }).addTo(map);
+                    
+                    // Call map sizing and initial rendering after a short delay
+                    // to ensure the map container has been rendered by the browser
+                    setTimeout(() => {
+                        map.invalidateSize();
+                        createGeoFences();
+                        updateMap();
+                        fitAllMarkers();
+                    }, 100);
+
+                    // Add a resize listener to keep the map responsive
+                    window.addEventListener('resize', () => {
+                        map.invalidateSize();
+                    });
+
+                    setInterval(simulateRealTimeData, 3000);
+                }
+            }
+            
+            function fitAllMarkers() {
+                const allLatLngs = tourists.map(t => [t.lat, t.lng]);
+                const allZoneLatLngs = highRiskZones.map(z => [z.lat, z.lng]);
+                const combinedLatLngs = allLatLngs.concat(allZoneLatLngs);
+                
+                if (combinedLatLngs.length > 0) {
+                    const bounds = L.latLngBounds(combinedLatLngs);
+                    map.fitBounds(bounds, { padding: [20, 20] });
+                }
+            }
+
+            function updateHeatMap() {
+                if (heatLayer) {
+                    map.removeLayer(heatLayer);
+                }
+                
+                const mapElement = document.getElementById('map');
+                if (mapElement.offsetWidth === 0 || mapElement.offsetHeight === 0) {
+                    console.log("Map container has zero dimensions. Skipping heatmap update.");
+                    return; // Prevent drawing on a zero-sized canvas
+                }
+                
+                const heatData = tourists.map(t => [t.lat, t.lng, 0.5]);
+                heatLayer = L.heatLayer(heatData, {
+                    radius: 25,
+                    blur: 15,
+                    maxZoom: 17
+                }).addTo(map);
+            }
+
+            function createGeoFences() {
+                highRiskZones.forEach(zone => {
+                    const circle = L.circle([zone.lat, zone.lng], {
+                        color: zone.color,
+                        fillColor: zone.color,
+                        fillOpacity: 0.3,
+                        radius: zone.radius
+                    }).addTo(map);
+                    circle.bindPopup(`<b>${zone.name}</b>`);
+                    geoFences[zone.name] = circle;
+                });
+            }
+
+            function updateMap() {
+                // Remove all existing markers and redraw them
+                Object.values(markers).forEach(marker => map.removeLayer(marker));
+                markers = {};
+                tourists.forEach(tourist => {
+                    const markerColor = tourist.status === 'safe' ? 'blue' : 'red';
+                    const markerHtmlStyles = `background-color: ${markerColor}; width: 1rem; height: 1rem; display: block; left: -0.5rem; top: -0.5rem; position: relative; border-radius: 2rem 2rem 0; transform: rotate(45deg); border: 1px solid #FFFFFF`;
+                    
+                    const icon = L.divIcon({
+                        className: "my-custom-pin",
+                        iconAnchor: [0, 24],
+                        popupAnchor: [0, -36],
+                        html: `<span style="${markerHtmlStyles}" />`
+                    });
+
+                    const marker = L.marker([tourist.lat, tourist.lng], { icon: icon }).addTo(map);
+                    marker.bindPopup(`<b>Tourist ID: ${tourist.id}</b><br>Name: ${tourist.name}<br>Status: ${tourist.status}`);
+                    markers[tourist.id] = marker;
+                });
+
+                // Redraw geofences and heatmap as well
+                Object.values(geoFences).forEach(fence => map.removeLayer(fence));
+                createGeoFences();
+                updateHeatMap();
+            }
+            
+            // --- UI Updates ---
+            const totalTouristsEl = document.getElementById('total-tourists');
+            const activeAlertsEl = document.getElementById('active-alerts');
+            const anomalyAlertsEl = document.getElementById('anomaly-alerts');
+            const panicAlertsEl = document.getElementById('panic-alerts');
+            const firRecordsEl = document.getElementById('fir-records'); // New element for FIRs
+            const searchButton = document.getElementById('search-button');
+            const showAllButton = document.getElementById('show-all-button'); // New button
+            const touristIdInput = document.getElementById('tourist-id-input');
+            const touristInfoEl = document.getElementById('tourist-info');
+            const touristNameEl = document.getElementById('tourist-name');
+            const touristKycEl = document.getElementById('tourist-kyc');
+            const touristItineraryEl = document.getElementById('tourist-itinerary');
+            const touristContactsEl = document.getElementById('tourist-contacts');
+            const touristAlertsEl = document.getElementById('tourist-alerts');
+            const efirButton = document.getElementById('efir-button');
+
+            function renderAlerts() {
+                anomalyAlertsEl.innerHTML = '';
+                panicAlertsEl.innerHTML = '';
+                let totalAlerts = 0;
+
+                anomalyAlerts.forEach(alert => {
+                    totalAlerts++;
+                    const alertDiv = document.createElement('div');
+                    alertDiv.className = 'alert-item bg-yellow-100 text-yellow-800 p-3 rounded-lg shadow-sm';
+                    alertDiv.innerHTML = `<strong>Anomaly Alert:</strong> ${alert.type}<br>ID: ${alert.id}<br>Location: ${alert.location}<br>Time: ${alert.timestamp}`;
+                    anomalyAlertsEl.appendChild(alertDiv);
+                });
+
+                panicAlerts.forEach(alert => {
+                    totalAlerts++;
+                    const alertDiv = document.createElement('div');
+                    alertDiv.className = 'alert-item bg-red-100 text-red-800 p-3 rounded-lg shadow-sm';
+                    alertDiv.innerHTML = `<strong>Panic Button:</strong> ${alert.id}<br>Last seen: ${alert.location}<br>Time: ${alert.timestamp}`;
+                    panicAlertsEl.appendChild(alertDiv);
+                });
+
+                activeAlertsEl.textContent = totalAlerts;
+            }
+
+            function renderEfirList() {
+                firRecordsEl.innerHTML = '';
+                eFirs.forEach(fir => {
+                    const firDiv = document.createElement('div');
+                    firDiv.className = 'fir-item bg-gray-100 text-gray-800 p-3 rounded-lg shadow-sm';
+                    firDiv.innerHTML = `<strong>E-FIR #${fir.id}</strong><br>Tourist ID: ${fir.touristId}<br>Time: ${fir.dateTime}<br>Details: ${fir.details}`;
+                    firRecordsEl.appendChild(firDiv);
+                });
+            }
+
+            function showMessage(message) {
+                const messageBox = document.getElementById('message-box');
+                const messageText = document.getElementById('message-text');
+                messageText.textContent = message;
+                messageBox.classList.remove('hidden');
+            }
+
+            window.hideMessage = function() {
+                const messageBox = document.getElementById('message-box');
+                messageBox.classList.add('hidden');
+            }
+
+            function searchTourist() {
+                const id = touristIdInput.value.toUpperCase();
+                const tourist = tourists.find(t => t.id === id);
+
+                if (tourist) {
+                    touristNameEl.textContent = tourist.name;
+                    touristKycEl.textContent = tourist.kyc;
+                    touristItineraryEl.textContent = tourist.itinerary;
+                    touristContactsEl.textContent = tourist.contacts;
+                    touristAlertsEl.textContent = `Anomaly Alerts: ${anomalyAlerts.filter(a => a.id === id).length}, Panic Alerts: ${panicAlerts.filter(a => a.id === id).length}`;
+                    touristInfoEl.classList.remove('hidden');
+                    efirButton.disabled = false;
+                    
+                    map.setView([tourist.lat, tourist.lng], 12);
+                    // Manually trigger a map update to redraw all markers after a search
+                    updateMap();
+                } else {
+                    touristInfoEl.classList.add('hidden');
+                    efirButton.disabled = true;
+                    showMessage(`Tourist ID "${id}" not found.`);
+                }
+            }
+
+            function generateEfir() {
+                const touristId = touristIdInput.value.toUpperCase();
+                const tourist = tourists.find(t => t.id === touristId);
+                
+                if (tourist) {
+                    const existingFirs = eFirs.filter(fir => fir.touristId === touristId);
+                    const firNumber = existingFirs.length + 1;
+                    const firId = `FIR-${touristId.replace('T', '')}-${firNumber}`;
+
+                    const newEfir = {
+                        id: firId,
+                        touristId: tourist.id,
+                        dateTime: new Date().toLocaleString(),
+                        details: `E-FIR generated for ${tourist.name} due to an incident. Current status: ${tourist.status}.`
+                    };
+
+                    eFirs.push(newEfir);
+                    renderEfirList();
+                    showMessage(`E-FIR #${newEfir.id} has been generated for Tourist ID: ${touristId}`);
+                }
+            }
+
+            searchButton.addEventListener('click', searchTourist);
+            showAllButton.addEventListener('click', fitAllMarkers); // New event listener
+            efirButton.addEventListener('click', generateEfir);
+            
+            // --- Simulation Logic ---
+            function simulateRealTimeData() {
+                totalTouristsEl.textContent = tourists.length;
+                
+                tourists.forEach(tourist => {
+                    tourist.lat += (Math.random() - 0.5) * 0.001;
+                    tourist.lng += (Math.random() - 0.5) * 0.001;
+                });
+                
+                if (Math.random() > 0.95 && anomalyAlerts.length < 5) {
+                    const randomTourist = tourists[Math.floor(Math.random() * tourists.length)];
+                    const alertTypes = ['Sudden Drop-off', 'Prolonged Inactivity', 'Deviation from Route'];
+                    anomalyAlerts.push({
+                        id: randomTourist.id,
+                        type: alertTypes[Math.floor(Math.random() * alertTypes.length)],
+                        timestamp: new Date().toLocaleTimeString(),
+                        location: `Lat: ${randomTourist.lat.toFixed(4)}, Lng: ${randomTourist.lng.toFixed(4)}`
+                    });
+                }
+                
+                if (Math.random() > 0.98 && panicAlerts.length < 3) {
+                    const randomTourist = tourists[Math.floor(Math.random() * tourists.length)];
+                    panicAlerts.push({
+                        id: randomTourist.id,
+                        location: `Lat: ${randomTourist.lat.toFixed(4)}, Lng: ${randomTourist.lng.toFixed(4)}`,
+                        timestamp: new Date().toLocaleTimeString()
+                    });
+                    randomTourist.status = 'panic';
+                }
+
+                updateMap();
+                renderAlerts();
+            }
+
+            initMap();
+
+            window.toggleSidebar = function(side) {
+                const sidebarLeft = document.getElementById('sidebar-left');
+                const sidebarRight = document.getElementById('sidebar-right');
+                
+                if (side === 'left') {
+                    sidebarLeft.classList.toggle('active');
+                } else if (side === 'right') {
+                    sidebarRight.classList.toggle('active');
+                }
+            };
+        }
+    </script>
+</body>
+</html>
